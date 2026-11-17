@@ -1135,8 +1135,14 @@ void CAN_AccelMessage(const CANFD_message_t &msg)
 //
 void CAN_GPSMessage(const CANFD_message_t &msg) 
 {
-  // copy data to buffer
+  // copy data to buffer - the extended message starts with the basic layout, so gpsData
+  // holds the common fields either way (CAN FD sends the 38-byte message as 48)
+  bool extended = (msg.len >= GPS_EX_SIZE);
   memcpy(gpsData.dataBuffer, msg.buf, GPS_SIZE);
+  if (extended)
+  {
+    memcpy(gpsExData.dataBuffer, msg.buf, GPS_EX_SIZE);
+  }
   gpsSIV = (int)gpsData.dataStructure.SIV;
   #ifdef DEBUG_EXTRA_VERBOSE
   sprintf(outStr, "%ld\t0x%02X\tGPS\t%lu\t%d/%d/%d %d:%d:%d\tLAT\t%0.7F\tLONG\t%0.7F\tCOURSE\t%0.5F\tSPEED\t%0.3F\tSIV\t%d",
@@ -1154,7 +1160,17 @@ void CAN_GPSMessage(const CANFD_message_t &msg)
           gpsData.dataStructure.course / 100000.0F,
           gpsData.dataStructure.speed / 1000.0F,  // ground speed, mm/s -> m/s
           gpsData.dataStructure.SIV);
-  Serial.println(outStr);
+  Serial.print(outStr);
+  if (extended)
+  {
+    sprintf(outStr, "\tTOW\t%lu\tHACC\t%0.3F\tFIX\t%d\tRTK\t%d",
+            (unsigned long)gpsExData.dataStructure.iTOW,
+            gpsExData.dataStructure.hAcc / 1000.0F,  // mm -> m
+            gpsExData.dataStructure.fixType,
+            gpsExData.dataStructure.carrSoln);
+    Serial.print(outStr);
+  }
+  Serial.println();
   #endif
   // if not logging, check for valid RTC time. if not valid, set it
   if (!logData) 
@@ -1187,7 +1203,13 @@ void CAN_GPSMessage(const CANFD_message_t &msg)
     }
     return;
   }
-  LogWriteByte((uint8_t)msg.id);
+  if (extended)
+  {
+    LogWriteByte((uint8_t)GPS_EX_LOG_ID);
+    LogWrite(gpsExData.dataBuffer, GPS_EX_SIZE);
+    return;
+  }
+  LogWriteByte((uint8_t)0x50);
   LogWrite(gpsData.dataBuffer, GPS_SIZE);
 }
 //

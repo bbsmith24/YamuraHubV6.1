@@ -188,6 +188,25 @@ union GPS_Data
   GPS_Structure dataStructure;
   uint8_t dataBuffer[GPS_SIZE];
 } gpsData;
+// extended GPS - same CAN id (0x50) as the basic message, told apart by length.
+// Logged with record type 0x51 (the log has no length field).
+#define GPS_EX_SIZE 38
+#define GPS_EX_LOG_ID 0x51
+struct __attribute__((packed)) GPS_Ex_Structure
+{
+  GPS_Structure base;        // 28 bytes - same layout as the basic message
+  uint32_t iTOW;             //  4 bytes - GPS time of week of the fix, ms
+  uint32_t hAcc;             //  4 bytes - horizontal accuracy estimate, mm
+  uint8_t fixType;           //  1 byte  - 0 none, 2 2D, 3 3D, 4 GNSS + dead reckoning, 5 time only
+  uint8_t carrSoln;          //  1 byte  - RTK: 0 none, 1 float, 2 fixed
+                             // --------
+                             // 38 total bytes
+};
+union GPS_Ex_Data
+{
+  GPS_Ex_Structure dataStructure;
+  uint8_t dataBuffer[GPS_EX_SIZE];
+} gpsExData;
 
 //
 // Tire temp structures
