@@ -65,7 +65,7 @@ FlexCAN_T4FD<CAN3, RX_SIZE_256, TX_SIZE_16> canFD;  // can3 port
 // hub gets lowest possible number so it has bus priority
 // YamuraLog device IDs (all use standard 11 bit IDs)
 // HUB       0000001 0000      (only one allowed) 0x10  (this node)
-// Control   0000010 0000      (only one allowed) 0x20
+// (0x20 was the Control box - obsolete, removed; logging is started/stopped by the hub buttons)
 // A2D       0000011 0000-1111                    0x30-0x3F
 // Accel     0000100 0000      (only one allowed) 0x40
 // GPS       0000101 0000      (only one allowed) 0x50
@@ -335,7 +335,7 @@ void setup()
     canFD.setRegions(64);
     canFD.setBaudRateAdvanced(canfdConfig, 1, 1);
     // receive MBs start at 0
-    canFD.setMB(MB0, RX, STD);  // control
+    canFD.setMB(MB0, RX, STD);  // unused (was the obsolete control box, 0x20)
     canFD.setMB(MB1, RX, STD);  // A2D node(s)
     canFD.setMB(MB2, RX, STD);  // IMU node
     canFD.setMB(MB3, RX, STD);  // GPS node
@@ -353,10 +353,8 @@ void setup()
     //canFD.setMBFilter(REJECT_ALL);
     canFD.enableMBInterrupts();
 
-    // mailbox 0 - messages from control box
-    canFD.setMBFilterRange(MB0, 0x20, 0x20);
-    canFD.enhanceFilter(MB0);
-    canFD.onReceive(MB0, CAN_ControlMessage);
+    // mailbox 0 - unused, reject everything
+    canFD.setMBFilter(MB0, REJECT_ALL);
 
     // mailbox 1 - messages from A2D nodes
     canFD.setMBFilterRange(MB1, 0x30, 0x3F);
@@ -995,57 +993,6 @@ void SendHeartbeat()
 }
 //
 // CAN mailbox message handlers
-//
-// control box message
-//
-void CAN_ControlMessage(const CANFD_message_t &msg) 
-{
-  #ifdef DEBUG_EXTRA_VERBOSE
-  Serial.println("CAN_ControlMessage");
-  char bufferCat[512];
-  sprintf(outStr, "%ld\t0x%02X\tControl\tlen %d\t", millis(),
-          (int)msg.id,
-          msg.len);
-  if (msg.buf[0] == 1) 
-  {
-    if (msg.buf[1] == 1) 
-    {
-      sprintf(outStr, "\t%s", "LOG START");
-      strcat(outStr, bufferCat);
-    } 
-    else if (msg.buf[1] == 0) 
-    {
-      sprintf(bufferCat, "\t%s", "LOG STOP");
-      strcat(outStr, bufferCat);
-    } 
-    else 
-    {
-      sprintf(bufferCat, "\t%s", "UNKNOWN");
-      strcat(outStr, bufferCat);
-    }
-  } 
-  else 
-  {
-    sprintf(bufferCat, "\t%s", "UNKNOWN");
-    strcat(outStr, bufferCat);
-  }
-  Serial.println(outStr);
-  #endif
-
-  if (msg.buf[0] == 1) 
-  {
-    if (msg.buf[1] == 1) 
-    {
-      StartLogging();
-      logData = true;
-    } 
-    else if (msg.buf[1] == 0) 
-    {
-      logData = false;
-      StopLogging();
-    }
-  }
-}
 //
 // A2D node message
 //

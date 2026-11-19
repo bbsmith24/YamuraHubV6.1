@@ -110,10 +110,6 @@ union TimeStamp
 // no structure, sends current millis value as heartbeat at regular intervals
 
 //
-// 0x20 CONTROL structures
-// no structure, sends 1 to start, 0 to stop logging
-
-//
 // 0x30 A2D structures
 //
 #define AD_SIZE 21
@@ -270,7 +266,6 @@ void SendFileMenu();
 void GetFileMenu();
 void ChangeSettingsMenu();
 void SendHeartbeat();
-void CAN_ControlMessage(const CANFD_message_t &msg);
 void CAN_A2DMessage(const CANFD_message_t &msg);
 void CAN_AccelMessage(const CANFD_message_t &msg);
 void CAN_GPSMessage(const CANFD_message_t &msg);
