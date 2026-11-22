@@ -386,7 +386,7 @@ void setup()
     canFD.enhanceFilter(MB6);
     canFD.onReceive(MB6, CAN_WheelSpeedMessage);
 
-    // mailbox 7 - messages from wheel speed nodes
+    // mailbox 7 - messages from the RPM node
     canFD.setMBFilterRange(MB7, 0x90, 0x9F);
     canFD.enhanceFilter(MB7);
     canFD.onReceive(MB7, CAN_RPMMessage);
@@ -1222,14 +1222,30 @@ void CAN_WheelSpeedMessage(const CANFD_message_t &msg)
 //
 // RPM message
 //
-void CAN_RPMMessage(const CANFD_message_t &msg) 
+void CAN_RPMMessage(const CANFD_message_t &msg)
 {
+  if (msg.len < RPM_SIZE)
+  {
+    return;
+  }
   // copy data to buffer
+  memcpy(rpmData.dataBuffer, msg.buf, RPM_SIZE);
+
   #ifdef DEBUG_EXTRA_VERBOSE
-  Serial.print(millis());
-  Serial.print("\tRPM not implemented");
-  Serial.println();
+  sprintf(outStr, "%lu\t0x%02X\tRPM\t%u\tPERIOD\t%lu\tSHIFT\t%u",
+          (unsigned long)rpmData.dataStructure.timestamp,
+          (unsigned int)msg.id,
+          rpmData.dataStructure.rpm,
+          (unsigned long)rpmData.dataStructure.periodUs,
+          rpmData.dataStructure.shiftState);
+  Serial.println(outStr);
   #endif
+  if (!logData)
+  {
+    return;
+  }
+  LogWriteByte((uint8_t)0x90);
+  LogWrite(rpmData.dataBuffer, RPM_SIZE);
 }
 //
 // CAN (transfer) message
