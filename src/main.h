@@ -266,8 +266,13 @@ union RPM_Data
 } rpmData;
 
 //
-// 0xA0 CAN structures
-// not defined yet
+// 0xA0-0xA1 hardwired OBD-II node (YamuraNode_OBDII) - layouts in YamuraLog_Common
+// (OBD_Reading_Data, OBD_Status_Data). Both are 12 bytes and logged as they arrive, with the
+// CAN id as the record type: 0xA0 OBD reading (same layout as 0xB0), 0xA1 status
+//
+#define OBD_READING_ID 0xA0
+#define OBD_STATUS_ID  0xA1
+#define OBD_RECORD_SIZE 12
 
 //
 // 0xB0-0xB2 Bluetooth node (YamuraNode_BT) - layouts in YamuraLog_Common (BT_OBD_Data,

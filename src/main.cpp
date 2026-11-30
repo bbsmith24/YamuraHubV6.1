@@ -391,7 +391,7 @@ void setup()
     canFD.enhanceFilter(MB7);
     canFD.onReceive(MB7, CAN_RPMMessage);
 
-    // mailbox 8 - messages from wheel speed nodes
+    // mailbox 8 - messages from the hardwired OBD-II node (0xA0 reading, 0xA1 status)
     canFD.setMBFilterRange(MB8, 0xA0, 0xAF);
     canFD.enhanceFilter(MB8);
     canFD.onReceive(MB8, CAN_CANMessage);
@@ -1255,17 +1255,33 @@ void CAN_RPMMessage(const CANFD_message_t &msg)
 //
 // CAN (transfer) message
 //
+//
+// hardwired OBD-II node - log the record with its CAN id as the record type. Only the ids the
+// node defines are logged: the viewer reads a fixed size for each record type, so an unknown one
+// would break the rest of the file
+//
 void CAN_CANMessage(const CANFD_message_t &msg)
 {
+  if (msg.len < OBD_RECORD_SIZE ||
+      (msg.id != OBD_READING_ID && msg.id != OBD_STATUS_ID))
+  {
+    return;
+  }
   #ifdef DEBUG_EXTRA_VERBOSE
-  Serial.print(millis());
-  Serial.print("\tCANxfer not implemented");
-  Serial.println();
+  uint32_t timestamp;
+  memcpy(&timestamp, msg.buf, sizeof(timestamp));
+  sprintf(outStr, "%lu\t0x%02X\tOBD\t%02X %02X %02X %02X %02X %02X %02X %02X",
+          (unsigned long)timestamp, (unsigned int)msg.id,
+          msg.buf[4], msg.buf[5], msg.buf[6], msg.buf[7],
+          msg.buf[8], msg.buf[9], msg.buf[10], msg.buf[11]);
+  Serial.println(outStr);
   #endif
   if (!logData)
   {
     return;
   }
+  LogWriteByte((uint8_t)msg.id);
+  LogWrite(msg.buf, OBD_RECORD_SIZE);
 }
 //
 // Bluetooth node - log the record with its CAN id as the record type. Only the ids the node
