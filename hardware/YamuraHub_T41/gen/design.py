@@ -19,7 +19,7 @@ Buttons and LEDs are panel-mounted (J6/J7 headers only).
 
 BOARD_W, BOARD_H = 122.0, 68.0          # mm (display 108 x 60.88 + corner-hole margins)
 TITLE = "YamuraLog Hub - Teensy 4.1"
-REV = "B"
+REV = "C"
 
 KLIB = "C:/Program Files/KiCad/10.0/share/kicad/footprints/"
 
@@ -135,6 +135,16 @@ PARTS = [
     dict(ref="C3", value="100nF", fp="Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm",
          pos=(88.27, 41.91), rot=0, side="B", sym="Device:C",
          pins={"1": "+5V", "2": "GND"}),
+    # rev C: bulk + ceramic on +3V3 right next to the Teensy's 3V3 pin 15 (x 106.68, y 40.64),
+    # in the free strip between the Teensy and the board edge. Hot-inserting a microSD card
+    # charges the card's own decoupling and dipped 3.3V enough to reset the Teensy on a weak
+    # supply. Flipped parts mirror in x, so pad 2 (GND) ends up 2.5 / 5 mm left of pos.
+    dict(ref="C4", value="220uF 10V low-ESR", fp="Capacitor_THT:CP_Radial_D6.3mm_P2.50mm",
+         pos=(113.6, 40.64), rot=0, side="B", ref_pos=(112.35, 36.2), sym="Device:C_Polarized",
+         pins={"1": "+3V3", "2": "GND"}),
+    dict(ref="C5", value="10uF X7R", fp="Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm",
+         pos=(116.5, 46.99), rot=0, side="B", ref_pos=(114.0, 50.0), sym="Device:C",
+         pins={"1": "+3V3", "2": "GND"}),          # pads kept off the display outline at x 115
     dict(ref="J4", value="Display socket (MSP4030/4031 14-pin)", fp="Connector_PinSocket_2.54mm:PinSocket_1x14_P2.54mm_Vertical",
          pos=(DISP_HDR_X, DISP_HDR_PIN1_Y), rot=180, side="F", sym="Connector_Generic:Conn_01x14",
          pins={"1": "+5V", "2": "GND", "3": "TFT_CS", "4": "TFT_RST", "5": "TFT_DC", "6": "MOSI",
