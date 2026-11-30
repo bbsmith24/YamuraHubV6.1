@@ -150,6 +150,10 @@ int TFTMenu::MenuSelect(int fontSize, MenuChoice choices[], int menuCount, int i
             //     buttons[3].buttonReleased = false;
             // }
             delay(100);
+            if (idleCheck && idleCheck())
+            {
+                return idleResult;
+            }
         }
     }
     #ifdef DEBUG_EXTRA_VERBOSE

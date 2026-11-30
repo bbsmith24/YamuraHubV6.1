@@ -32,11 +32,12 @@ prealloc_mb=64
 
 # One driver name per line. Shown in the Select Driver menu (max 24).
 [drivers]
-Pete
-Aron
-Zoey
-Dora
+Pete Aron
+Nino Barlini
+Jean-Pierre Sarte
+Scott Stoddard
+Tim Randolph
 
 # name of current selected driver
 [selected driver]
-Pete
+Pete Aron

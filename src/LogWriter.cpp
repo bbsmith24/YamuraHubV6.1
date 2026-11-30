@@ -131,6 +131,22 @@ uint64_t LogClose()
     return size;
 }
 
+uint64_t LogAbort()
+{
+    if (!logOpen)
+    {
+        return 0;
+    }
+    // the card is gone - drop what is still buffered and let go of the file.
+    // close() tries a last sync, which fails on a missing card but still
+    // marks the file closed.
+    uint64_t onCard = bytesAccepted - bufLen;
+    bufLen = 0;
+    logFile.close();
+    logOpen = false;
+    return onCard;
+}
+
 bool LogIsOpen()
 {
     return logOpen;

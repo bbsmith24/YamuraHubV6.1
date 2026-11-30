@@ -49,6 +49,10 @@ public:
     unsigned long currentMillis = 0;
     // banner string displayed at bottom of menu
     String bannerString = "Menu selection";
+    // optional check run while MenuSelect waits for a button (about every 100 ms);
+    // when it returns true MenuSelect returns idleResult so the caller can redraw
+    bool (*idleCheck)() = nullptr;
+    int idleResult = 0;
 
 
     // menuing function defs

@@ -11,8 +11,8 @@
 #include <TimeLib.h>
 
 // debug to serial levels
-#define DEBUG_VERBOSE
-#define DEBUG_EXTRA_VERBOSE
+//#define DEBUG_VERBOSE
+//#define DEBUG_EXTRA_VERBOSE
 
 // WiFi SPI pin configuration for Teensy 4.1 with WiFiNINA shield
 #define WIFI_SPI_MOSI_PIN  11  // SPI MOSI used by WiFi module
@@ -69,6 +69,8 @@ bool gpsStatus = false;
 int gpsSIV = 0;
 char outStr[512];
 bool debugDisplay = false;  // when true, the Sending screen shows WiFi/FTP credentials
+bool sdReady = false;       // a card is in the slot and mounted (see SDCardCheck)
+#define SD_POLL_MS 500      // how often the card is checked while idle or logging
 int progressY = 0;          // TFT y-position for the live upload-progress line
 unsigned long currentMillis = 0;
 // CAN setup
@@ -320,3 +322,7 @@ void SelectFtpPort();
 void SelectDebugDisplay();
 void UploadProgressTFT(size_t sent, size_t total);
 void DateTimeProvider(uint16_t* date, uint16_t* time);
+bool SDCardCheck(bool force = false);
+bool SDCardCheckIdle();
+bool RequireSDCard();
+void SDCardLostDuringLogging();

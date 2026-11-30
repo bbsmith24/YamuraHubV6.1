@@ -126,6 +126,16 @@ void setup()
     while (!Serial && millis() - startTime < 5000) {
         delay(10);
     }
+    // If the last reset was a crash (fault, watchdog), Teensy keeps the details
+    // across the reboot - print them. Nothing prints after a power dip.
+    if (CrashReport)
+    {
+        Serial.print(CrashReport);
+    }
+    else
+    {
+        Serial.println("Startup: no crash report (power-on, program or power-dip reset)");
+    }
     #ifdef DEBUG_VERBOSE
     Serial.println("\n=====================================================");
     Serial.println(  "* Teensy FTP Client with AirLift WiFi - C++ Version *");
@@ -296,29 +306,27 @@ void setup()
     #ifdef DEBUG_VERBOSE
     Serial.print("Initializing SD card...");
     #endif
-    if (!SD.begin(BUILTIN_SDCARD))
-    {
-        #ifdef DEBUG_VERBOSE
-        Serial.println(" FAILED");
-        Serial.println("ERROR: SD card initialization failed");
-        #endif
-        while(true)
-        {
-            delay(1000);
-        }
-    }
-    #ifdef DEBUG_VERBOSE
-    Serial.println("SD card initialized successfully");
-    root = SD.open("/");
-    ListFiles(root);
-    root.close();
-    #endif
+    // No card is not fatal: the hub runs without one and SDCardCheck() mounts a
+    // card when it is inserted (this first begin() also sets up card detection).
+    sdReady = SD.begin(BUILTIN_SDCARD);
     // Register the callback sd file date/time callback function
     SdFile::dateTimeCallback(DateTimeProvider);
-
-    // Load /config.ini if present - overrides the WiFi/FTP defaults from
-    // WiFiSecrets.h and populates the driver list.
-    LoadConfigFromSD("/config.ini");
+    if (sdReady)
+    {
+        #ifdef DEBUG_VERBOSE
+        Serial.println("SD card initialized successfully");
+        root = SD.open("/");
+        ListFiles(root);
+        root.close();
+        #endif
+        // Load /config.ini if present - overrides the WiFi/FTP defaults from
+        // WiFiSecrets.h and populates the driver list.
+        LoadConfigFromSD("/config.ini");
+    }
+    else
+    {
+        Serial.println("No SD card - insert one to log (using compiled defaults until then)");
+    }
     ftpClient.ftpListenerPort = FTP_PORT;  // config default; Settings menu can still change it
     // Initialize TFT display
     tftMenu.TFTInitialization();
@@ -452,7 +460,10 @@ void loop()
       MainMenu();
       break;
     case SELECT_DRIVER:
-      SelectDriverMenu();
+      if (RequireSDCard())  // the choice is saved to config.ini
+      {
+        SelectDriverMenu();
+      }
       deviceState = DISPLAY_MENU;
       break;
     case START_LOGGING:
@@ -475,21 +486,34 @@ void loop()
       ChangeSettingsMenu();
       break;
     case DELETE_LOG_FILES:
-      Serial.println("DeleteLogFiles() - deleting log files");  
-      root = SD.open("/");
-      DeleteLogFiles(root);
-      sendLogFileName[0] = '-';  // reset to no file
+      if (RequireSDCard())
+      {
+        Serial.println("DeleteLogFiles() - deleting log files");
+        root = SD.open("/");
+        DeleteLogFiles(root);
+        sendLogFileName[0] = '-';  // reset to no file
+      }
       deviceState = DISPLAY_MENU;
       break;
     case DELETE_ALL_FILES:
-      Serial.println("DeleteAllFiles() - deleting all files");  
-      root = SD.open("/");
-      DeleteAllFiles(root);
-      sendLogFileName[0] = '-';  // reset to no file
+      if (RequireSDCard())
+      {
+        Serial.println("DeleteAllFiles() - deleting all files");
+        root = SD.open("/");
+        DeleteAllFiles(root);
+        sendLogFileName[0] = '-';  // reset to no file
+      }
       deviceState = DISPLAY_MENU;
       break;
     case LIST_FILES:
-      ListFilesMenu();  // shows files on the TFT; returns to the settings menu
+      if (RequireSDCard())
+      {
+        ListFilesMenu();  // shows files on the TFT; returns to the settings menu
+      }
+      else
+      {
+        deviceState = CHANGE_SETTINGS;
+      }
       break;
     case SELECT_FTP_PORT:
       Serial.println("SelectFtpPort() - selecting FTP port");
@@ -514,7 +538,14 @@ void MainMenu()
     #endif
     int menuCount = 5;
     TFTMenu::MenuChoice mainMenuChoices[6];
-    sprintf(outStr, "Start Logging (%s)", currentDriver);
+    if (sdReady)
+    {
+        sprintf(outStr, "Start Logging (%s)", currentDriver);
+    }
+    else
+    {
+        sprintf(outStr, "NO SD CARD - insert card");
+    }
     mainMenuChoices[0].description = outStr;
     mainMenuChoices[0].result = START_LOGGING;
     //
@@ -533,7 +564,11 @@ void MainMenu()
     //
     mainMenuChoices[4].description = "Settings";
     mainMenuChoices[4].result = CHANGE_SETTINGS;
+    // redraw the menu when a card is removed or inserted while it is showing
+    tftMenu.idleCheck = SDCardCheckIdle;
+    tftMenu.idleResult = DISPLAY_MENU;
     deviceState = tftMenu.MenuSelect(12, mainMenuChoices, menuCount, START_LOGGING);
+    tftMenu.idleCheck = nullptr;
 }
 //
 //
@@ -611,6 +646,10 @@ const char* LogFilePrefix()
 //
 void StartLogging()
 {
+    if (!RequireSDCard())
+    {
+        return;
+    }
     #ifdef DEBUG_VERBOSE
     Serial.println("Stop heartbeat to start logging");
     #endif
@@ -677,6 +716,12 @@ void StartLogging()
         canFD.events();
         currentMillis = millis();
         LogService(currentMillis);   // periodic flush of buffered data to the card
+        // card pulled mid-run: stop at once rather than keep writing into nothing
+        if (SDCardCheck() && !sdReady)
+        {
+            SDCardLostDuringLogging();
+            break;
+        }
         tftMenu.CheckButton(currentMillis, 0);
         if (tftMenu.buttons[0].buttonReleased)
         {
@@ -709,6 +754,10 @@ void UploadProgressTFT(size_t sent, size_t total)
 //
 void SendFileMenu()
 {
+    if (!RequireSDCard())
+    {
+        return;
+    }
     char fileNameToSend[64];
     // get the file name to send from the user through the TFT menu
     SelectLocalFile(fileNameToSend);
@@ -726,6 +775,11 @@ void SendFile(char* fileNameToSend)
     {
       sprintf(outStr, "No recent file - record first");
       tftMenu.NotImplementedScreen(outStr);
+      deviceState = DISPLAY_MENU;
+      return;
+    }
+    if (!RequireSDCard())
+    {
       deviceState = DISPLAY_MENU;
       return;
     }
@@ -798,8 +852,18 @@ void SendFile(char* fileNameToSend)
       sprintf(outStr, " %s",statusStr);
       tftDisplay.drawString(outStr, textPosition[0], textPosition[1], GFXFF);
 
-      if(attemptCount >= FTP_SEND_MAX_ATTEMPTS - 1)
+      // retrying is pointless if the card was pulled during the send
+      if (!sendResult)
       {
+        SDCardCheck(true);
+      }
+      if(attemptCount >= FTP_SEND_MAX_ATTEMPTS - 1 || !sdReady)
+      {
+        if (!sdReady)
+        {
+          textPosition[1] += tftMenu.fontHeight;
+          tftDisplay.drawString("SD card removed", textPosition[0], textPosition[1], GFXFF);
+        }
         textPosition[1] += tftMenu.fontHeight;
         tftDisplay.drawString("Press any button to continue", textPosition[0], textPosition[1], GFXFF);
         textPosition[1] += tftMenu.fontHeight;
@@ -840,6 +904,11 @@ void GetFileMenu()
     Serial.println("GetFileMenu() - request file list from FTP server");
     #endif
 
+    if (!RequireSDCard())  // the file is saved to the card
+    {
+        deviceState = DISPLAY_MENU;
+        return;
+    }
     // stop heartbeat during FTP activity (mirrors SendFile)
     timer.end();
 
@@ -918,8 +987,14 @@ void GetFileMenu()
             break;
         }
 
-        if (attemptCount > 5)
+        SDCardCheck(true);
+        if (attemptCount > 5 || !sdReady)
         {
+            if (!sdReady)
+            {
+                textPosition[1] += tftMenu.fontHeight;
+                tftDisplay.drawString("SD card removed", textPosition[0], textPosition[1], GFXFF);
+            }
             textPosition[1] += tftMenu.fontHeight;
             tftDisplay.drawString("Press any button to continue", textPosition[0], textPosition[1], GFXFF);
             tftMenu.WaitForAnyButton();
@@ -1680,9 +1755,130 @@ void ListFilesMenu()
     deviceState = CHANGE_SETTINGS;  // back to the settings menu
 }
 //
+// Track the SD card. SD.mediaPresent() asks a mounted card for its status, and
+// with no card mounted it reads the slot's DAT3 line (a card pulls it high) and
+// re-mounts the card when one appears. Polls at most every SD_POLL_MS unless
+// forced. Returns true when the card was removed or inserted since last time.
+//
+bool SDCardCheck(bool force)
+{
+    static uint32_t lastPollMs = 0;
+    uint32_t now = millis();
+    if (!force && (uint32_t)(now - lastPollMs) < SD_POLL_MS)
+    {
+        return false;
+    }
+    lastPollMs = now;
+    bool present = SD.mediaPresent();
+    if (present == sdReady)
+    {
+        return false;
+    }
+    sdReady = present;
+    if (present)
+    {
+        Serial.println("SD card inserted - mounted");
+        // the card may be a different one - pick up its settings and driver list
+        LoadConfigFromSD("/config.ini");
+        ftpClient.ftpListenerPort = FTP_PORT;
+    }
+    else
+    {
+        Serial.println("SD card removed");
+    }
+    return true;
+}
+//
+// MenuSelect idle hook for the main menu (needs a no-argument function)
+//
+bool SDCardCheckIdle()
+{
+    return SDCardCheck(false);
+}
+//
+// Call before anything that uses the card. With no card, shows an "insert card"
+// screen and waits for one (returns true) or for a button press (returns false).
+//
+bool RequireSDCard()
+{
+    SDCardCheck(true);
+    if (sdReady)
+    {
+        return true;
+    }
+    tftDisplay.fillScreen(TFT_WHITE);
+    tftMenu.DisplayBanner();
+    tftMenu.SetFont(12);
+    int y = tftMenu.fontHeight;
+    tftDisplay.drawString("No SD card", 0, y, GFXFF);
+    y += tftMenu.fontHeight * 2;
+    tftDisplay.drawString("Insert a card to continue,", 0, y, GFXFF);
+    y += tftMenu.fontHeight;
+    tftDisplay.drawString("or press any button to cancel", 0, y, GFXFF);
+    for (int btnIdx = 0; btnIdx < TFTMenu::buttonCount; btnIdx++)
+    {
+        tftMenu.buttons[btnIdx].buttonReleased = false;
+    }
+    while (true)
+    {
+        SDCardCheck();
+        if (sdReady)
+        {
+            y += tftMenu.fontHeight * 2;
+            tftDisplay.drawString("SD card ready", 0, y, GFXFF);
+            delay(1000);
+            return true;
+        }
+        tftMenu.CheckButtons(millis());
+        for (int btnIdx = 0; btnIdx < TFTMenu::buttonCount; btnIdx++)
+        {
+            if (tftMenu.buttons[btnIdx].buttonReleased)
+            {
+                tftMenu.buttons[btnIdx].buttonReleased = false;
+                return false;
+            }
+        }
+        delay(20);
+    }
+}
+//
+// The card was pulled while logging: stop, drop the file and say what happened.
+// Whatever was flushed before the removal is usually on the card; the file is
+// not truncated, so its clusters past the end stay allocated (chkdsk/fsck can
+// reclaim them).
+//
+void SDCardLostDuringLogging()
+{
+    logData = false;
+    float sizeKB = (float)LogAbort() / 1000.0;
+    digitalWrite(RECORDING_LED, LOW);
+    Serial.printf("SD card removed while logging to %s - logging stopped (%0.3f KB sent to card)\n",
+                  sendLogFileName, sizeKB);
+
+    tftDisplay.fillScreen((uint16_t)~TFT_RED);
+    tftDisplay.setRotation(1);
+    tftMenu.DisplayBanner();
+    tftDisplay.setFreeFont(FSS12);
+    int16_t fontHeight = tftDisplay.fontHeight(GFXFF);
+    int16_t x = tftMenu.textPosition[0];
+    int16_t y = tftMenu.fontHeight * 2;
+    tftDisplay.setTextColor((uint16_t)~TFT_BLACK, (uint16_t)~TFT_RED);
+    tftDisplay.drawString("SD CARD REMOVED", x, y, GFXFF);
+    y += fontHeight;
+    tftDisplay.drawString("Logging stopped", x, y, GFXFF);
+    y += fontHeight;
+    sprintf(outStr, "%s may be incomplete", sendLogFileName);
+    tftDisplay.drawString(outStr, x, y, GFXFF);
+    y += fontHeight;
+    tftDisplay.drawString("Press any button to continue", x, y, GFXFF);
+    tftMenu.WaitForAnyButton();
+    tftDisplay.setTextColor(TFT_BLACK, TFT_WHITE);
+    deviceState = DISPLAY_MENU;
+}
 //
 //
-void DateTimeProvider(uint16_t* date, uint16_t* time) 
+//
+void DateTimeProvider(uint16_t* date, uint16_t* time)
 {
   #ifdef DEBUG_VERBOSE
   Serial.printf("DateTimeProvider() - %02d/%02d/%04d %02d:%02d:%02d\n", month(), day(), year(), hour(), minute(), second());

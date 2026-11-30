@@ -35,6 +35,11 @@ void LogService(uint32_t nowMs);
 // Returns the final file size in bytes.
 uint64_t LogClose();
 
+// The card was removed: discard the buffer and drop the file without writing.
+// Returns the bytes handed to the card before that (the last flush may not
+// have finished, so the file can be shorter).
+uint64_t LogAbort();
+
 bool     LogIsOpen();
 uint64_t LogBytesWritten();   // bytes accepted so far (buffered + on card)
 bool     LogWriteError();     // a card write fell short at some point
