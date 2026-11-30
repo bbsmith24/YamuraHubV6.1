@@ -28,6 +28,15 @@ bool LogOpen(const char* path, uint64_t preallocBytes, bool* preallocated = null
 void LogWrite(const void* data, size_t len);
 void LogWriteByte(uint8_t b);
 
+// Length-prefixed record: LOG_RECORD_VARIABLE, CAN id, length, payload.
+// The other record types (a CAN id or 0x41 / 0x51 as the first byte) have a size
+// the viewer knows in advance; this one carries its length, so it suits
+// messages whose size varies, and a viewer that doesn't know the CAN id can
+// skip it without losing its place in the file. The payload is the CAN
+// message's own bytes (usually starting with the 4-byte hub-time timestamp).
+#define LOG_RECORD_VARIABLE 0xE0
+void LogWriteRecord(uint8_t canId, const void* payload, uint8_t len);
+
 // Call often from the logging loop: periodic flush of whole sectors + sync.
 void LogService(uint32_t nowMs);
 

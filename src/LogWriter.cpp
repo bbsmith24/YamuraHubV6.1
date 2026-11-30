@@ -101,6 +101,13 @@ void LogWriteByte(uint8_t b)
     LogWrite(&b, 1);
 }
 
+void LogWriteRecord(uint8_t canId, const void* payload, uint8_t len)
+{
+    uint8_t header[3] = { LOG_RECORD_VARIABLE, canId, len };
+    LogWrite(header, sizeof(header));
+    LogWrite(payload, len);
+}
+
 void LogService(uint32_t nowMs)
 {
     if (!logOpen || (uint32_t)(nowMs - lastFlushMs) < LOG_FLUSH_INTERVAL_MS)
