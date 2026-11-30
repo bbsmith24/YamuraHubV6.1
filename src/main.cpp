@@ -344,7 +344,7 @@ void setup()
     canFD.setMB(MB6, RX, STD);  // wheel speed counter node(s)
     canFD.setMB(MB7, RX, STD);
     canFD.setMB(MB8, RX, STD);
-    //canFD.setMB(MB9,RX,STD);
+    canFD.setMB(MB9, RX, STD);  // Bluetooth node (OBD-II, TPMS)
     //canFD.setMB(MB10,RX,STD);
     //canFD.setMB(MB11,RX,STD);
     // transmit mailboxes - needed?
@@ -395,6 +395,11 @@ void setup()
     canFD.setMBFilterRange(MB8, 0xA0, 0xAF);
     canFD.enhanceFilter(MB8);
     canFD.onReceive(MB8, CAN_CANMessage);
+
+    // mailbox 9 - messages from the Bluetooth node (0xB0 OBD, 0xB1 TPMS, 0xB2 status)
+    canFD.setMBFilterRange(MB9, 0xB0, 0xBF);
+    canFD.enhanceFilter(MB9);
+    canFD.onReceive(MB9, CAN_BTMessage);
 
     #ifdef DEBUG_VERBOSE
     sprintf(outStr, "CAN bus ready");
@@ -1250,17 +1255,45 @@ void CAN_RPMMessage(const CANFD_message_t &msg)
 //
 // CAN (transfer) message
 //
-void CAN_CANMessage(const CANFD_message_t &msg) 
+void CAN_CANMessage(const CANFD_message_t &msg)
 {
   #ifdef DEBUG_EXTRA_VERBOSE
   Serial.print(millis());
   Serial.print("\tCANxfer not implemented");
   Serial.println();
   #endif
-  if (!logData) 
+  if (!logData)
   {
     return;
   }
+}
+//
+// Bluetooth node - log the record with its CAN id as the record type. Only the ids the node
+// defines are logged: the viewer reads a fixed size for each record type, so an unknown one
+// would break the rest of the file
+//
+void CAN_BTMessage(const CANFD_message_t &msg)
+{
+  if (msg.len < BT_RECORD_SIZE ||
+      (msg.id != BT_OBD_ID && msg.id != BT_TPMS_ID && msg.id != BT_STATUS_ID))
+  {
+    return;
+  }
+  #ifdef DEBUG_EXTRA_VERBOSE
+  uint32_t timestamp;
+  memcpy(&timestamp, msg.buf, sizeof(timestamp));
+  sprintf(outStr, "%lu\t0x%02X\tBT\t%02X %02X %02X %02X %02X %02X %02X %02X",
+          (unsigned long)timestamp, (unsigned int)msg.id,
+          msg.buf[4], msg.buf[5], msg.buf[6], msg.buf[7],
+          msg.buf[8], msg.buf[9], msg.buf[10], msg.buf[11]);
+  Serial.println(outStr);
+  #endif
+  if (!logData)
+  {
+    return;
+  }
+  LogWriteByte((uint8_t)msg.id);
+  LogWrite(msg.buf, BT_RECORD_SIZE);
 }
 //
 //

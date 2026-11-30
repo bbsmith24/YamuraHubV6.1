@@ -269,6 +269,16 @@ union RPM_Data
 // 0xA0 CAN structures
 // not defined yet
 
+//
+// 0xB0-0xB2 Bluetooth node (YamuraNode_BT) - layouts in YamuraLog_Common (BT_OBD_Data,
+// BT_TPMS_Data, BT_STATUS_Data). All three are 12 bytes and logged as they arrive, with the
+// CAN id as the record type: 0xB0 OBD reading, 0xB1 TPMS reading, 0xB2 link status
+//
+#define BT_OBD_ID    0xB0
+#define BT_TPMS_ID   0xB1
+#define BT_STATUS_ID 0xB2
+#define BT_RECORD_SIZE 12
+
 //#endif
 File root;
 // function prototypes
@@ -291,6 +301,7 @@ void CAN_ShockMessage(const CANFD_message_t &msg);
 void CAN_WheelSpeedMessage(const CANFD_message_t &msg);
 void CAN_RPMMessage(const CANFD_message_t &msg);
 void CAN_CANMessage(const CANFD_message_t &msg);
+void CAN_BTMessage(const CANFD_message_t &msg);
 void ShowGPSStatus(bool gpsActive, int gpsSIV);
 int  GetNextLogFileIdx();
 void SelectLocalFile(char *selectedFile);
