@@ -1076,39 +1076,39 @@ void SendHeartbeat()
 //
 // A2D node message
 //
-void CAN_A2DMessage(const CANFD_message_t &msg) 
+//
+// A2D node(s) - mask message, logged as a length-prefixed record of exactly the bytes the masks
+// describe (the CAN FD frame is padded up to a valid length)
+//
+void CAN_A2DMessage(const CANFD_message_t &msg)
 {
-  // copy data to buffer
-  memcpy(adData.dataBuffer, msg.buf, AD_SIZE);
-
-  #ifdef DEBUG_EXTRA_VERBOSE
-  sprintf(outStr, "%ld\t0x%02X\tAnalog\t%04d\t%04d\t%04d\t%04d\t%04d\t%04d\t%04d\t%04d Digital %d%d%d%d%d%d%d%d",
-          adData.dataStructure.timestamp,
-          (int)msg.id,
-          adData.dataStructure.analogVal[0],
-          adData.dataStructure.analogVal[1],
-          adData.dataStructure.analogVal[2],
-          adData.dataStructure.analogVal[3],
-          adData.dataStructure.analogVal[4],
-          adData.dataStructure.analogVal[5],
-          adData.dataStructure.analogVal[6],
-          adData.dataStructure.analogVal[7],
-          (adData.dataStructure.digitalVal & 1) == 0 ? 0 : 1,
-          (adData.dataStructure.digitalVal & 2) == 0 ? 0 : 1,
-          (adData.dataStructure.digitalVal & 4) == 0 ? 0 : 1,
-          (adData.dataStructure.digitalVal & 8) == 0 ? 0 : 1,
-          (adData.dataStructure.digitalVal & 16) == 0 ? 0 : 1,
-          (adData.dataStructure.digitalVal & 32) == 0 ? 0 : 1,
-          (adData.dataStructure.digitalVal & 64) == 0 ? 0 : 1,
-          (adData.dataStructure.digitalVal & 128) == 0 ? 0 : 1);
-  Serial.println(outStr);
-  #endif
-    if (!logData) 
+  if (msg.len < AD_MASK_HEADER_SIZE)
   {
     return;
   }
-  LogWriteByte((uint8_t)msg.id);
-  LogWrite(adData.dataBuffer, AD_SIZE);
+  uint8_t analogMask = msg.buf[AD_MASK_OFFSET_ANALOG];
+  uint8_t length = AD_MASK_LEN(analogMask);
+  if (msg.len < length)
+  {
+    return;   // shorter than its masks say - not a mask message (an old AD_v2 node?)
+  }
+  #ifdef DEBUG_EXTRA_VERBOSE
+  uint32_t timestamp;
+  memcpy(&timestamp, msg.buf, sizeof(timestamp));
+  int used = sprintf(outStr, "%lu\t0x%02X\tA2D\tanalog 0x%02X digital 0x%02X bits 0x%02X\t",
+                     (unsigned long)timestamp, (int)msg.id, analogMask,
+                     msg.buf[AD_MASK_OFFSET_DIGITAL], msg.buf[AD_MASK_OFFSET_BITS]);
+  for (int offset = AD_MASK_HEADER_SIZE; offset + 1 < length; offset += 2)
+  {
+    used += sprintf(outStr + used, "%04u ", (unsigned int)(msg.buf[offset] | (msg.buf[offset + 1] << 8)));
+  }
+  Serial.println(outStr);
+  #endif
+  if (!logData)
+  {
+    return;
+  }
+  LogWriteRecord((uint8_t)msg.id, msg.buf, length);
 }
 //
 // Accelerometer node message

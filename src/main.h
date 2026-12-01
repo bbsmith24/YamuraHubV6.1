@@ -112,22 +112,20 @@ union TimeStamp
 // no structure, sends current millis value as heartbeat at regular intervals
 
 //
-// 0x30 A2D structures
+// 0x30-0x3F A2D mask message - layout in YamuraLog_Common (AD_Mask_Data):
+//   timestamp (4) | analog mask (1) | digital mask (1) | digital bits (1) | analog values (2 each)
+// Its length depends on the analog ports in use, so it is logged as a length-prefixed record
+// (LogWriteRecord, 0xE0) of exactly AD_MASK_LEN bytes - the CAN FD frame arrives padded.
+// (Before this, nodes sent a fixed 21-byte AD_v2 message, logged as record type 0x30-0x3F.)
 //
-#define AD_SIZE 21
-struct __attribute__((packed)) AD_v2_Structure
+#define AD_MASK_HEADER_SIZE 7
+#define AD_MASK_OFFSET_ANALOG 4    // byte offsets in the message
+#define AD_MASK_OFFSET_DIGITAL 5
+#define AD_MASK_OFFSET_BITS 6
+inline uint8_t AD_MASK_LEN(uint8_t analogMask)
 {
-  unsigned long timestamp;   // 1*4 =  4 bytes
-  uint8_t digitalVal;        // 1 =    1 bytes (max 8 digital channels, 1 bit/channel)
-  uint16_t analogVal[8];     // 8*2 = 16 bytes (max 8 analog channels)
-                             // ------------
-                             //       21 total bytes
-};
-union AD_v2_Data
-{
-  AD_v2_Structure dataStructure;
-  uint8_t dataBuffer[AD_SIZE];
-} adData;
+  return AD_MASK_HEADER_SIZE + 2 * __builtin_popcount(analogMask);
+}
 //
 // IMU structures
 //
