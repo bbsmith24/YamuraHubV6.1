@@ -70,6 +70,29 @@ extern char driverNames[CFG_MAX_DRIVERS][CFG_DRIVER_LEN];
 extern int  driverCount;
 extern char currentDriver[CFG_DRIVER_LEN];
 
+// A2D node configuration, from [ad0] ... [ad15] (A2D node n = CAN id 0x30 + n):
+//
+//   [ad0]
+//   rate_ms=10                                  ; sample interval, 1-1000 ms
+//   A0=analog, Throttle, %, 0, 1023, 0, 100     ; mode first: analog, digital or off
+//   A4=digital, Brake Light
+//
+// Only the mode (the first field) is used here - the name, units and scaling after it are for the
+// viewer. Ports that aren't listed are off. A node with no section keeps its own configuration.
+#define CFG_AD_NODES 16
+#define CFG_AD_PORTS 8
+#define CFG_AD_PORT_OFF     0          // same values as AD_PORT_xx in YamuraLog_Common
+#define CFG_AD_PORT_ANALOG  1
+#define CFG_AD_PORT_DIGITAL 2
+#define CFG_AD_DEFAULT_RATE_MS 10
+struct AdNodeConfig
+{
+    bool     present;                  // config.ini has a section for this node
+    uint16_t rateMs;
+    uint8_t  portMode[CFG_AD_PORTS];
+};
+extern AdNodeConfig adNodeConfig[CFG_AD_NODES];
+
 // Load /config.ini (or another path) from the SD card, overriding the defaults
 // above and populating the driver list. Must be called after SD.begin().
 // Returns true if the file was found and read, false if it was absent/unreadable

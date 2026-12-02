@@ -284,6 +284,34 @@ union RPM_Data
 #define BT_STATUS_ID 0xB2
 #define BT_RECORD_SIZE 12
 
+//
+// node configuration over CAN - same as YamuraLog_Common (Node_Hello_Structure, AD_Config_Message):
+//   node -> hub: hello on NODE_HELLO_BASE + node id, every 5 s: type, firmware version, CRC of the
+//                configuration it runs (little endian), source (0 defaults, 1 stored)
+//   hub -> node: configuration on NODE_CONFIG_BASE + node id: type, reserved, rate (ms, LE),
+//                8 port modes, CRC of rate + modes (LE), 2 padding - 16 bytes
+// The hub sends a configuration when the node's CRC differs from config.ini, and not while logging.
+//
+#define NODE_CONFIG_BASE 0x600
+#define NODE_HELLO_BASE  0x700
+#define NODE_MSG_HELLO  1
+#define NODE_MSG_CONFIG 2
+#define NODE_HELLO_SIZE 8
+#define AD_CONFIG_MSG_SIZE 16
+inline uint16_t NodeConfigCrc(const uint8_t *data, size_t length)
+{
+  uint16_t crc = 0xFFFF;
+  for(size_t idx = 0; idx < length; idx++)
+  {
+    crc ^= (uint16_t)data[idx] << 8;
+    for(int bit = 0; bit < 8; bit++)
+    {
+      crc = (crc & 0x8000) ? (uint16_t)((crc << 1) ^ 0x1021) : (uint16_t)(crc << 1);
+    }
+  }
+  return crc;
+}
+
 //#endif
 File root;
 // function prototypes
@@ -307,6 +335,7 @@ void CAN_WheelSpeedMessage(const CANFD_message_t &msg);
 void CAN_RPMMessage(const CANFD_message_t &msg);
 void CAN_CANMessage(const CANFD_message_t &msg);
 void CAN_BTMessage(const CANFD_message_t &msg);
+void CAN_NodeHello(const CANFD_message_t &msg);
 void ShowGPSStatus(bool gpsActive, int gpsSIV);
 int  GetNextLogFileIdx();
 void SelectLocalFile(char *selectedFile);

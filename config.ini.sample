@@ -30,6 +30,24 @@ utc_offset=-4
 [logging]
 prealloc_mb=64
 
+# A2D node setup - [ad0] is A2D node 0 (CAN 0x30), up to [ad15]. Each of the 8 ports
+# (A0-A7, pins 14-21) is analog, digital (input with pull-up) or off; ports not
+# listed are off. The hub sends this to the node when its setup differs (checked
+# every 5 s, never while logging) and the node keeps it in flash. Only the mode is
+# used by the node - name, units and scaling (raw min, raw max -> min, max) are
+# for YamuraView. A node with no section keeps the setup it has.
+# This example is the node's built-in default, so it changes nothing as it is.
+[ad0]
+rate_ms=10        ; sample interval in ms (1-1000): 10 = 100 Hz
+A0=digital, Brake Light
+A1=digital, Clutch Switch
+A2=digital, Button 1
+A3=digital, Button 2
+A4=analog, Throttle, %, 0, 1023, 0, 100
+A5=analog, Steering, deg, 0, 1023, -540, 540
+A6=analog, Brake Pressure, psi, 102, 921, 0, 2000
+A7=analog, Oil Pressure, psi, 102, 921, 0, 100
+
 # One driver name per line. Shown in the Select Driver menu (max 24).
 [drivers]
 Pete Aron

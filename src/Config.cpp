@@ -14,6 +14,8 @@ int  FTP_PORT                = DEFAULT_FTP_PORT;
 long UTC_OFFSET_SECONDS       = 0;
 uint32_t LOG_PREALLOC_MB      = CFG_DEFAULT_PREALLOC_MB;
 
+AdNodeConfig adNodeConfig[CFG_AD_NODES];
+
 char driverNames[CFG_MAX_DRIVERS][CFG_DRIVER_LEN];
 int  driverCount = 0;
 char currentDriver[CFG_DRIVER_LEN] = "Select driver";  // default if no config.ini or no [selected driver] section
@@ -22,6 +24,57 @@ static void copyVal(char* dest, size_t destLen, const String& val)
 {
     strncpy(dest, val.c_str(), destLen - 1);
     dest[destLen - 1] = '\0';
+}
+
+// A2D node number from a section name "ad0" ... "ad15", or -1
+static int AdSectionNode(const char* section)
+{
+    if (section[0] != 'a' || section[1] != 'd' || section[2] < '0' || section[2] > '9')
+    {
+        return -1;
+    }
+    int node = atoi(section + 2);
+    return (node >= 0 && node < CFG_AD_NODES) ? node : -1;
+}
+
+// one key=value in an [adN] section
+static void ApplyAdConfigLine(int node, const String& key, const String& val)
+{
+    AdNodeConfig& cfg = adNodeConfig[node];
+    if (key == "rate_ms")
+    {
+        long rate = val.toInt();
+        if (rate >= 1 && rate <= 1000)
+        {
+            cfg.rateMs = (uint16_t)rate;
+        }
+        else
+        {
+            Serial.printf("Config: [ad%d] rate_ms=%s out of range (1-1000), keeping %u\n", node, val.c_str(), cfg.rateMs);
+        }
+        return;
+    }
+    // A0 ... A7 - the mode is the first field
+    if (key.length() == 2 && key[0] == 'a' && key[1] >= '0' && key[1] < '0' + CFG_AD_PORTS)
+    {
+        int port = key[1] - '0';
+        // the mode is the first word - it ends at a comma, an inline ';' comment or a space
+        int end = 0;
+        while (end < (int)val.length() && val[end] != ',' && val[end] != ';' && val[end] != ' ' && val[end] != '\t')
+        {
+            end++;
+        }
+        String mode = val.substring(0, end);
+        mode.toLowerCase();
+        if (mode == "analog")       cfg.portMode[port] = CFG_AD_PORT_ANALOG;
+        else if (mode == "digital") cfg.portMode[port] = CFG_AD_PORT_DIGITAL;
+        else if (mode == "off")     cfg.portMode[port] = CFG_AD_PORT_OFF;
+        else
+        {
+            cfg.portMode[port] = CFG_AD_PORT_OFF;
+            Serial.printf("Config: [ad%d] A%d mode '%s' not analog/digital/off - port off\n", node, port, mode.c_str());
+        }
+    }
 }
 
 // Apply one trimmed, non-comment line. 'section' is the current [section] name
@@ -41,6 +94,11 @@ static void ApplyConfigLine(const String& line, char* section, size_t sectionLen
         s.toLowerCase();
         strncpy(section, s.c_str(), sectionLen - 1);
         section[sectionLen - 1] = '\0';
+        int adNode = AdSectionNode(section);
+        if (adNode >= 0)
+        {
+            adNodeConfig[adNode].present = true;
+        }
         return;
     }
 
@@ -72,7 +130,12 @@ static void ApplyConfigLine(const String& line, char* section, size_t sectionLen
     key.toLowerCase();
     val.trim();
 
-    if (strcmp(section, "wifi") == 0)
+    int adNode = AdSectionNode(section);
+    if (adNode >= 0)
+    {
+        ApplyAdConfigLine(adNode, key, val);
+    }
+    else if (strcmp(section, "wifi") == 0)
     {
         if (key == "ssid")          copyVal(SSID, CFG_STR_LEN, val);
         else if (key == "password") copyVal(PASSWORD, CFG_STR_LEN, val);
@@ -124,6 +187,13 @@ static void ApplyConfigLine(const String& line, char* section, size_t sectionLen
 bool LoadConfigFromSD(const char* path)
 {
     driverCount = 0;
+    // A2D nodes: no section = leave the node alone; a section starts with every port off
+    for (int node = 0; node < CFG_AD_NODES; node++)
+    {
+        adNodeConfig[node].present = false;
+        adNodeConfig[node].rateMs = CFG_AD_DEFAULT_RATE_MS;
+        memset(adNodeConfig[node].portMode, CFG_AD_PORT_OFF, CFG_AD_PORTS);
+    }
 
     if (!path || !SD.exists(path))
     {

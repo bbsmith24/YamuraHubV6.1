@@ -353,7 +353,7 @@ void setup()
     canFD.setMB(MB7, RX, STD);
     canFD.setMB(MB8, RX, STD);
     canFD.setMB(MB9, RX, STD);  // Bluetooth node (OBD-II, TPMS)
-    //canFD.setMB(MB10,RX,STD);
+    canFD.setMB(MB10, RX, STD); // node hellos (configuration)
     //canFD.setMB(MB11,RX,STD);
     // transmit mailboxes - needed?
     //canFD.setMB(MB9,TX,STD);
@@ -408,6 +408,11 @@ void setup()
     canFD.setMBFilterRange(MB9, 0xB0, 0xBF);
     canFD.enhanceFilter(MB9);
     canFD.onReceive(MB9, CAN_BTMessage);
+
+    // mailbox 10 - node hellos (0x700 + node id), answered with the node's configuration from config.ini
+    canFD.setMBFilterRange(MB10, NODE_HELLO_BASE, NODE_HELLO_BASE + 0xFF);
+    canFD.enhanceFilter(MB10);
+    canFD.onReceive(MB10, CAN_NodeHello);
 
     #ifdef DEBUG_VERBOSE
     sprintf(outStr, "CAN bus ready");
@@ -1357,6 +1362,57 @@ void CAN_CANMessage(const CANFD_message_t &msg)
   }
   LogWriteByte((uint8_t)msg.id);
   LogWrite(msg.buf, OBD_RECORD_SIZE);
+}
+//
+// node hello: if config.ini has a section for the node and its configuration differs (by CRC),
+// send it - but not while logging (the node saves it to flash, which can stall it for a moment).
+// The node's next hello carries the new CRC, so nothing else needs tracking.
+//
+void CAN_NodeHello(const CANFD_message_t &msg)
+{
+  if (msg.len < NODE_HELLO_SIZE || msg.buf[0] != NODE_MSG_HELLO)
+  {
+    return;
+  }
+  uint32_t nodeId = msg.id - NODE_HELLO_BASE;
+  uint16_t nodeCrc = (uint16_t)(msg.buf[2] | (msg.buf[3] << 8));
+  // A2D nodes (0x30-0x3F) - the only configurable node type so far
+  if (nodeId < 0x30 || nodeId > 0x3F)
+  {
+    return;
+  }
+  int node = nodeId - 0x30;
+  const AdNodeConfig& cfg = adNodeConfig[node];
+  if (!cfg.present)
+  {
+    return;   // no [adN] section - the node keeps its own configuration
+  }
+  // rate (LE) + port modes - the bytes the CRC covers, as in AD_Config_Settings
+  uint8_t settings[2 + CFG_AD_PORTS];
+  settings[0] = (uint8_t)(cfg.rateMs & 0xFF);
+  settings[1] = (uint8_t)(cfg.rateMs >> 8);
+  memcpy(settings + 2, cfg.portMode, CFG_AD_PORTS);
+  uint16_t crc = NodeConfigCrc(settings, sizeof(settings));
+  if (crc == nodeCrc)
+  {
+    return;   // up to date
+  }
+  if (logData)
+  {
+    return;   // sent on a hello after logging stops
+  }
+  CANFD_message_t reply;
+  reply.id = NODE_CONFIG_BASE + nodeId;
+  reply.len = AD_CONFIG_MSG_SIZE;
+  reply.seq = 1;
+  memset(reply.buf, 0, sizeof(reply.buf));
+  reply.buf[0] = NODE_MSG_CONFIG;
+  memcpy(reply.buf + 2, settings, sizeof(settings));
+  reply.buf[2 + sizeof(settings)] = (uint8_t)(crc & 0xFF);
+  reply.buf[3 + sizeof(settings)] = (uint8_t)(crc >> 8);
+  canFD.write(reply);
+  Serial.printf("Config: sent [ad%d] to node 0x%02lX - %u ms, node CRC %04X, config.ini CRC %04X\n",
+                node, (unsigned long)nodeId, cfg.rateMs, nodeCrc, crc);
 }
 //
 // Bluetooth node - log the record with its CAN id as the record type. Only the ids the node
