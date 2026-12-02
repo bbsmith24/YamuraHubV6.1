@@ -698,6 +698,8 @@ void StartLogging()
         logData = false;
         return;
     }
+    // channel names and scaling from config.ini, ahead of any data
+    WriteChannelMetadata();
     if (preallocBytes == 0)
     {
         sprintf(outStr, "No pre-allocation");
@@ -1362,6 +1364,36 @@ void CAN_CANMessage(const CANFD_message_t &msg)
   }
   LogWriteByte((uint8_t)msg.id);
   LogWrite(msg.buf, OBD_RECORD_SIZE);
+}
+//
+// channel metadata - one length-prefixed record (0xE0) per configured A2D port, from the hub's
+// CAN id (0x10), holding a line of text: "ad0.A6=analog, Brake Pressure, psi, 102, 921, 0, 2000".
+// YamuraView names and scales AD<node>-A<port> / AD<node>-D<port> from it, and a viewer that
+// doesn't know it skips it by its length.
+//
+void WriteChannelMetadata()
+{
+  char line[16 + CFG_AD_TEXT_LEN];
+  for (int node = 0; node < CFG_AD_NODES; node++)
+  {
+    if (!adNodeConfig[node].present)
+    {
+      continue;
+    }
+    for (int port = 0; port < CFG_AD_PORTS; port++)
+    {
+      if (adNodeConfig[node].portText[port][0] == '\0')
+      {
+        continue;
+      }
+      int length = snprintf(line, sizeof(line), "ad%d.A%d=%s", node, port, adNodeConfig[node].portText[port]);
+      if (length > 255)
+      {
+        length = 255;
+      }
+      LogWriteRecord(HUB_METADATA_ID, line, (uint8_t)length);
+    }
+  }
 }
 //
 // node hello: if config.ini has a section for the node and its configuration differs (by CRC),

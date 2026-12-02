@@ -85,11 +85,15 @@ extern char currentDriver[CFG_DRIVER_LEN];
 #define CFG_AD_PORT_ANALOG  1
 #define CFG_AD_PORT_DIGITAL 2
 #define CFG_AD_DEFAULT_RATE_MS 10
+#define CFG_AD_TEXT_LEN 96             // a port's config.ini text (mode, name, units, scaling)
 struct AdNodeConfig
 {
     bool     present;                  // config.ini has a section for this node
     uint16_t rateMs;
     uint8_t  portMode[CFG_AD_PORTS];
+    // each port's text after "A0=", inline comment removed - written into each log file so
+    // YamuraView can name and scale the channel. Empty if the port isn't listed
+    char     portText[CFG_AD_PORTS][CFG_AD_TEXT_LEN];
 };
 extern AdNodeConfig adNodeConfig[CFG_AD_NODES];
 

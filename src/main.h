@@ -292,6 +292,7 @@ union RPM_Data
 //                8 port modes, CRC of rate + modes (LE), 2 padding - 16 bytes
 // The hub sends a configuration when the node's CRC differs from config.ini, and not while logging.
 //
+#define HUB_METADATA_ID 0x10      // CAN id of the hub's own log records (0xE0): channel metadata text
 #define NODE_CONFIG_BASE 0x600
 #define NODE_HELLO_BASE  0x700
 #define NODE_MSG_HELLO  1
@@ -336,6 +337,7 @@ void CAN_RPMMessage(const CANFD_message_t &msg);
 void CAN_CANMessage(const CANFD_message_t &msg);
 void CAN_BTMessage(const CANFD_message_t &msg);
 void CAN_NodeHello(const CANFD_message_t &msg);
+void WriteChannelMetadata();
 void ShowGPSStatus(bool gpsActive, int gpsSIV);
 int  GetNextLogFileIdx();
 void SelectLocalFile(char *selectedFile);

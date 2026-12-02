@@ -66,6 +66,15 @@ static void ApplyAdConfigLine(int node, const String& key, const String& val)
         }
         String mode = val.substring(0, end);
         mode.toLowerCase();
+        // the whole text, for the log file - without an inline ';' comment
+        String text = val;
+        int comment = text.indexOf(';');
+        if (comment >= 0)
+        {
+            text = text.substring(0, comment);
+        }
+        text.trim();
+        copyVal(cfg.portText[port], CFG_AD_TEXT_LEN, text);
         if (mode == "analog")       cfg.portMode[port] = CFG_AD_PORT_ANALOG;
         else if (mode == "digital") cfg.portMode[port] = CFG_AD_PORT_DIGITAL;
         else if (mode == "off")     cfg.portMode[port] = CFG_AD_PORT_OFF;
@@ -193,6 +202,7 @@ bool LoadConfigFromSD(const char* path)
         adNodeConfig[node].present = false;
         adNodeConfig[node].rateMs = CFG_AD_DEFAULT_RATE_MS;
         memset(adNodeConfig[node].portMode, CFG_AD_PORT_OFF, CFG_AD_PORTS);
+        memset(adNodeConfig[node].portText, 0, sizeof(adNodeConfig[node].portText));
     }
 
     if (!path || !SD.exists(path))
