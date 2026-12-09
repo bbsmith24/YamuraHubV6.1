@@ -203,6 +203,11 @@ union GPS_Ex_Data
   GPS_Ex_Structure dataStructure;
   uint8_t dataBuffer[GPS_EX_SIZE];
 } gpsExData;
+// GPS-RTK node status (CAN 0x51, inside the GPS range): its ESP32 NTRIP bridge's state, once a
+// second - layout in YamuraLog_Common (RTK_Status_Structure). Logged as a length-prefixed record
+// (0xE0) - not as record type 0x51, which is the extended GPS record.
+#define RTK_STATUS_ID   0x51
+#define RTK_STATUS_SIZE 20
 
 //
 // Tire temp structures
@@ -340,6 +345,7 @@ void SendHeartbeat();
 void CAN_A2DMessage(const CANFD_message_t &msg);
 void CAN_AccelMessage(const CANFD_message_t &msg);
 void CAN_GPSMessage(const CANFD_message_t &msg);
+void CAN_GpsRtkStatus(const CANFD_message_t &msg);
 void CAN_TireIRMessage(const CANFD_message_t &msg);
 void CAN_ShockMessage(const CANFD_message_t &msg);
 void CAN_WheelSpeedMessage(const CANFD_message_t &msg);

@@ -1167,8 +1167,17 @@ void CAN_AccelMessage(const CANFD_message_t &msg)
 //
 // GPS node message
 //
-void CAN_GPSMessage(const CANFD_message_t &msg) 
+void CAN_GPSMessage(const CANFD_message_t &msg)
 {
+  if (msg.id == RTK_STATUS_ID)
+  {
+    CAN_GpsRtkStatus(msg);
+    return;
+  }
+  if (msg.id != 0x50)
+  {
+    return;   // nothing else is defined in the GPS range
+  }
   // copy data to buffer - the extended message starts with the basic layout, so gpsData
   // holds the common fields either way (CAN FD sends the 38-byte message as 48)
   bool extended = (msg.len >= GPS_EX_SIZE);
@@ -1245,6 +1254,32 @@ void CAN_GPSMessage(const CANFD_message_t &msg)
   }
   LogWriteByte((uint8_t)0x50);
   LogWrite(gpsData.dataBuffer, GPS_SIZE);
+}
+//
+// GPS-RTK node status - its NTRIP bridge's state once a second, logged as a length-prefixed record
+//
+void CAN_GpsRtkStatus(const CANFD_message_t &msg)
+{
+  if (msg.len < RTK_STATUS_SIZE)
+  {
+    return;
+  }
+  #ifdef DEBUG_EXTRA_VERBOSE
+  uint32_t timestamp;
+  uint16_t rtcmBytes, ageMs;
+  memcpy(&timestamp, msg.buf, sizeof(timestamp));
+  memcpy(&rtcmBytes, msg.buf + 10, sizeof(rtcmBytes));
+  memcpy(&ageMs, msg.buf + 12, sizeof(ageMs));
+  sprintf(outStr, "%lu\t0x%02X\tRTK\tbridge %u wifi %u rssi %d ntrip %u gga %u rtcm %u B/s age %u ms",
+          (unsigned long)timestamp, (unsigned int)msg.id, msg.buf[4], msg.buf[5], (int)(int8_t)msg.buf[6],
+          msg.buf[7], msg.buf[8], rtcmBytes, ageMs);
+  Serial.println(outStr);
+  #endif
+  if (!logData)
+  {
+    return;
+  }
+  LogWriteRecord((uint8_t)msg.id, msg.buf, RTK_STATUS_SIZE);
 }
 //
 // IR tire temp node message
