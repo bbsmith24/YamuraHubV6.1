@@ -97,6 +97,28 @@ struct AdNodeConfig
 };
 extern AdNodeConfig adNodeConfig[CFG_AD_NODES];
 
+// GPS-RTK node (CAN id 0x50) - settings for its ESP32 NTRIP bridge, from [gpsrtk]:
+//
+//   [gpsrtk]
+//   wifi1_ssid=Pit Phone          ; up to 3 networks, added to the ESP32's secrets.h ones
+//   wifi1_password=...
+//   caster_name=MDOT CORS         ; correction service - each line replaces secrets.h's
+//   caster_host=148.149.0.87
+//   caster_port=10001
+//   caster_mount=NEAREST_RTCM3-GG
+//   ntrip_user=...
+//   ntrip_password=...
+//   position=42.40, -83.37, 200   ; optional: sent to the caster while the F9P has no fix
+//
+// Values are taken whole (no inline comments - a ';' may be part of a password), with
+// spaces trimmed from both ends. An empty section clears the hub settings on the ESP32;
+// no section leaves the ESP32 alone. Sent over CAN only when the ESP32's differ, never
+// while logging, never written to a log file, and never printed.
+#define CFG_GPSRTK_TEXT_MAX 512        // RTK_CONFIG_TEXT_MAX in YamuraLog_Common
+extern bool gpsRtkPresent;             // config.ini has a [gpsrtk] section
+extern char gpsRtkText[CFG_GPSRTK_TEXT_MAX];   // "key=value\n" lines, as sent
+extern uint16_t gpsRtkTextLen;
+
 // Load /config.ini (or another path) from the SD card, overriding the defaults
 // above and populating the driver list. Must be called after SD.begin().
 // Returns true if the file was found and read, false if it was absent/unreadable

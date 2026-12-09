@@ -16,6 +16,53 @@ uint32_t LOG_PREALLOC_MB      = CFG_DEFAULT_PREALLOC_MB;
 
 AdNodeConfig adNodeConfig[CFG_AD_NODES];
 
+bool gpsRtkPresent = false;
+char gpsRtkText[CFG_GPSRTK_TEXT_MAX];
+uint16_t gpsRtkTextLen = 0;
+
+// one key=value in [gpsrtk] - checked here, so a typo shows on the hub's serial port, and
+// checked again by the ESP32. Values are never printed.
+static void ApplyGpsRtkConfigLine(const String& key, const String& val)
+{
+    static const char* const keys[] =
+    {
+        "wifi1_ssid", "wifi1_password", "wifi2_ssid", "wifi2_password", "wifi3_ssid", "wifi3_password",
+        "caster_name", "caster_host", "caster_port", "caster_mount", "ntrip_user", "ntrip_password",
+        "position"
+    };
+    bool known = false;
+    for (const char* k : keys)
+    {
+        known |= key == k;
+    }
+    if (!known)
+    {
+        Serial.printf("Config: [gpsrtk] unknown key '%s' - ignored\n", key.c_str());
+        return;
+    }
+    if (val.length() == 0)
+    {
+        return;   // empty: the ESP32 uses its secrets.h value
+    }
+    if (val.indexOf('\n') >= 0)
+    {
+        return;
+    }
+    size_t need = key.length() + 1 + val.length() + 1;
+    if (gpsRtkTextLen + need > CFG_GPSRTK_TEXT_MAX)
+    {
+        Serial.printf("Config: [gpsrtk] over %d bytes - '%s' left out\n", CFG_GPSRTK_TEXT_MAX, key.c_str());
+        return;
+    }
+    // no terminating zero: the text is sent by its length
+    memcpy(gpsRtkText + gpsRtkTextLen, key.c_str(), key.length());
+    gpsRtkTextLen += key.length();
+    gpsRtkText[gpsRtkTextLen++] = '=';
+    memcpy(gpsRtkText + gpsRtkTextLen, val.c_str(), val.length());
+    gpsRtkTextLen += val.length();
+    gpsRtkText[gpsRtkTextLen++] = '\n';
+}
+
 char driverNames[CFG_MAX_DRIVERS][CFG_DRIVER_LEN];
 int  driverCount = 0;
 char currentDriver[CFG_DRIVER_LEN] = "Select driver";  // default if no config.ini or no [selected driver] section
@@ -108,6 +155,10 @@ static void ApplyConfigLine(const String& line, char* section, size_t sectionLen
         {
             adNodeConfig[adNode].present = true;
         }
+        if (strcmp(section, "gpsrtk") == 0)
+        {
+            gpsRtkPresent = true;
+        }
         return;
     }
 
@@ -143,6 +194,10 @@ static void ApplyConfigLine(const String& line, char* section, size_t sectionLen
     if (adNode >= 0)
     {
         ApplyAdConfigLine(adNode, key, val);
+    }
+    else if (strcmp(section, "gpsrtk") == 0)
+    {
+        ApplyGpsRtkConfigLine(key, val);
     }
     else if (strcmp(section, "wifi") == 0)
     {
@@ -204,6 +259,8 @@ bool LoadConfigFromSD(const char* path)
         memset(adNodeConfig[node].portMode, CFG_AD_PORT_OFF, CFG_AD_PORTS);
         memset(adNodeConfig[node].portText, 0, sizeof(adNodeConfig[node].portText));
     }
+    gpsRtkPresent = false;
+    gpsRtkTextLen = 0;
 
     if (!path || !SD.exists(path))
     {
@@ -259,6 +316,10 @@ bool LoadConfigFromSD(const char* path)
     Serial.println(" MB)");
     Serial.print("current driver ");
     Serial.println(currentDriver);
+    if (gpsRtkPresent)
+    {
+        Serial.printf("Config: [gpsrtk] %u bytes for the GPS-RTK node (values not shown)\n", gpsRtkTextLen);
+    }
     return true;
 }
 

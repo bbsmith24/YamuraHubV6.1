@@ -1396,6 +1396,47 @@ void WriteChannelMetadata()
   }
 }
 //
+// GPS-RTK node: its ESP32's WiFi / correction service settings from [gpsrtk], when the CRC in
+// the node's hello differs - in pieces, then an end frame with the length and CRC. Not while
+// logging, not when the node has no ESP32 answering, and never printed (passwords).
+//
+void SendGpsRtkSettings(uint16_t nodeCrc, uint8_t configSource)
+{
+  if (!gpsRtkPresent || configSource == NODE_CONFIG_NO_BRIDGE || logData)
+  {
+    return;
+  }
+  uint16_t crc = NodeConfigCrc((const uint8_t *)gpsRtkText, gpsRtkTextLen);
+  if (crc == nodeCrc)
+  {
+    return;   // up to date
+  }
+  CANFD_message_t frame;
+  frame.id = NODE_CONFIG_BASE + GPSRTK_NODE_ID;
+  frame.len = RTK_CONFIG_FRAME_SIZE;
+  frame.seq = 1;
+  for (uint16_t offset = 0; offset < gpsRtkTextLen; offset += RTK_CONFIG_PART_DATA)
+  {
+    uint16_t count = min((uint16_t)(gpsRtkTextLen - offset), (uint16_t)RTK_CONFIG_PART_DATA);
+    memset(frame.buf, 0, sizeof(frame.buf));
+    frame.buf[0] = NODE_MSG_CONFIG_PART;
+    frame.buf[1] = (uint8_t)count;
+    frame.buf[2] = (uint8_t)(offset & 0xFF);
+    frame.buf[3] = (uint8_t)(offset >> 8);
+    memcpy(frame.buf + RTK_CONFIG_PART_HEADER, gpsRtkText + offset, count);
+    canFD.write(frame);
+  }
+  memset(frame.buf, 0, sizeof(frame.buf));
+  frame.buf[0] = NODE_MSG_CONFIG_END;
+  frame.buf[2] = (uint8_t)(gpsRtkTextLen & 0xFF);
+  frame.buf[3] = (uint8_t)(gpsRtkTextLen >> 8);
+  frame.buf[4] = (uint8_t)(crc & 0xFF);
+  frame.buf[5] = (uint8_t)(crc >> 8);
+  canFD.write(frame);
+  Serial.printf("Config: sent [gpsrtk] to the GPS-RTK node - %u bytes, node CRC %04X, config.ini CRC %04X\n",
+                gpsRtkTextLen, nodeCrc, crc);
+}
+//
 // node hello: if config.ini has a section for the node and its configuration differs (by CRC),
 // send it - but not while logging (the node saves it to flash, which can stall it for a moment).
 // The node's next hello carries the new CRC, so nothing else needs tracking.
@@ -1408,7 +1449,12 @@ void CAN_NodeHello(const CANFD_message_t &msg)
   }
   uint32_t nodeId = msg.id - NODE_HELLO_BASE;
   uint16_t nodeCrc = (uint16_t)(msg.buf[2] | (msg.buf[3] << 8));
-  // A2D nodes (0x30-0x3F) - the only configurable node type so far
+  if (nodeId == GPSRTK_NODE_ID)
+  {
+    SendGpsRtkSettings(nodeCrc, msg.buf[4]);
+    return;
+  }
+  // A2D nodes (0x30-0x3F)
   if (nodeId < 0x30 || nodeId > 0x3F)
   {
     return;

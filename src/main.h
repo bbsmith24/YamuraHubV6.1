@@ -299,6 +299,16 @@ union RPM_Data
 #define NODE_MSG_CONFIG 2
 #define NODE_HELLO_SIZE 8
 #define AD_CONFIG_MSG_SIZE 16
+// GPS-RTK node (0x50): [gpsrtk] text in 64-byte frames - same as YamuraLog_Common
+//   part: type, count (1-60), offset (LE), text      end: type, 0, length (LE), CRC (LE)
+// hello configSource NODE_CONFIG_NO_BRIDGE: no ESP32 answering, so nothing is sent
+#define GPSRTK_NODE_ID          0x50
+#define NODE_MSG_CONFIG_PART    3
+#define NODE_MSG_CONFIG_END     4
+#define NODE_CONFIG_NO_BRIDGE   2
+#define RTK_CONFIG_PART_HEADER  4
+#define RTK_CONFIG_PART_DATA    60
+#define RTK_CONFIG_FRAME_SIZE   64
 inline uint16_t NodeConfigCrc(const uint8_t *data, size_t length)
 {
   uint16_t crc = 0xFFFF;
@@ -337,6 +347,7 @@ void CAN_RPMMessage(const CANFD_message_t &msg);
 void CAN_CANMessage(const CANFD_message_t &msg);
 void CAN_BTMessage(const CANFD_message_t &msg);
 void CAN_NodeHello(const CANFD_message_t &msg);
+void SendGpsRtkSettings(uint16_t nodeCrc, uint8_t configSource);
 void WriteChannelMetadata();
 void ShowGPSStatus(bool gpsActive, int gpsSIV);
 int  GetNextLogFileIdx();
