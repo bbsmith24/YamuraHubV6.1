@@ -1264,17 +1264,7 @@ void CAN_GpsRtkStatus(const CANFD_message_t &msg)
   {
     return;
   }
-  #ifdef DEBUG_EXTRA_VERBOSE
-  uint32_t timestamp;
-  uint16_t rtcmBytes, ageMs;
-  memcpy(&timestamp, msg.buf, sizeof(timestamp));
-  memcpy(&rtcmBytes, msg.buf + 10, sizeof(rtcmBytes));
-  memcpy(&ageMs, msg.buf + 12, sizeof(ageMs));
-  sprintf(outStr, "%lu\t0x%02X\tRTK\tbridge %u wifi %u rssi %d ntrip %u gga %u rtcm %u B/s age %u ms",
-          (unsigned long)timestamp, (unsigned int)msg.id, msg.buf[4], msg.buf[5], (int)(int8_t)msg.buf[6],
-          msg.buf[7], msg.buf[8], rtcmBytes, ageMs);
-  Serial.println(outStr);
-  #endif
+  // not printed - the analyzer (N) shows it
   if (!logData)
   {
     return;
