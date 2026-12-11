@@ -48,6 +48,34 @@ A5=analog, Steering, deg, 0, 1023, -540, 540
 A6=analog, Brake Pressure, psi, 102, 921, 0, 2000
 A7=analog, Oil Pressure, psi, 102, 921, 0, 100
 
+# GPS-RTK node (CAN 0x50) - settings for its ESP32 NTRIP bridge. The hub sends
+# them to the ESP32 when they differ from what it has (never while logging); they
+# are never logged or printed.
+#   wifi1..wifi3   up to 3 networks (e.g. a pit phone hotspot), tried along with
+#                  the ESP32's own secrets.h networks
+#   caster_*, ntrip_*   the correction service; each line given replaces the
+#                  secrets.h value, a key left out or empty keeps it
+#   position       optional "lat, lon, height in m": sent to the caster while the
+#                  F9P has no fix yet (lets a "nearest" mount pick a base)
+# Values are taken whole - NO inline comments in this section (';' or '#' may be
+# part of a password). Leave the section out to leave the ESP32 alone; an empty
+# [gpsrtk] section clears the hub's settings on the ESP32.
+# Remove the leading '#' from the lines below to use it.
+#[gpsrtk]
+#wifi1_ssid=Pit Phone
+#wifi1_password=YOUR_HOTSPOT_PASSWORD
+#wifi2_ssid=
+#wifi2_password=
+#wifi3_ssid=
+#wifi3_password=
+#caster_name=MDOT CORS
+#caster_host=148.149.0.87
+#caster_port=10001
+#caster_mount=NEAREST_RTCM3-GG
+#ntrip_user=YOUR_NTRIP_USER
+#ntrip_password=YOUR_NTRIP_PASSWORD
+#position=42.40, -83.37, 200
+
 # One driver name per line. Shown in the Select Driver menu (max 24).
 [drivers]
 Pete Aron
