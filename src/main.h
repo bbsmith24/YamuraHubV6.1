@@ -67,6 +67,10 @@ bool logData = false;
 char sendLogFileName[64];  // holds "/<driverPrefix>NNN.yl5"; 64 = SD MAX_FILENAME_LEN
 bool gpsStatus = false;
 int gpsSIV = 0;
+// GPS LED goes off when no GPS frame (0x50) has arrived for this long - the GPS-RTK node sends
+// nothing without a fix, and a node that drops off the bus sends nothing either
+#define GPS_LED_TIMEOUT_MS 3000
+volatile uint32_t lastGpsFrameMs = 0;
 char outStr[512];
 bool debugDisplay = false;  // when true, the Sending screen shows WiFi/FTP credentials
 bool sdReady = false;       // a card is in the slot and mounted (see SDCardCheck)

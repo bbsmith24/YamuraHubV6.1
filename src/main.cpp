@@ -1077,6 +1077,12 @@ void SendHeartbeat()
     msg.buf[i] = timeStampData.byteBuffer[i - 1];
   }
   canFD.write(msg);  // write to can3 mailbox 12
+  // the heartbeat timer is the hub's 1 Hz tick while idle: GPS frames stopped -> LED off
+  if (gpsSIV > 0 && millis() - lastGpsFrameMs >= GPS_LED_TIMEOUT_MS)
+  {
+    gpsSIV = 0;
+    ShowGPSStatus(gpsStatus, gpsSIV);
+  }
 }
 //
 // CAN mailbox message handlers
@@ -1187,6 +1193,7 @@ void CAN_GPSMessage(const CANFD_message_t &msg)
     memcpy(gpsExData.dataBuffer, msg.buf, GPS_EX_SIZE);
   }
   gpsSIV = (int)gpsData.dataStructure.SIV;
+  lastGpsFrameMs = millis();
   #ifdef DEBUG_EXTRA_VERBOSE
   sprintf(outStr, "%ld\t0x%02X\tGPS\t%lu\t%d/%d/%d %d:%d:%d\tLAT\t%0.7F\tLONG\t%0.7F\tCOURSE\t%0.5F\tSPEED\t%0.3F\tSIV\t%d",
           millis(),
