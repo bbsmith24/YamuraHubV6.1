@@ -440,7 +440,10 @@ void setup()
         delay(1000);
     }
     #ifdef DEBUG_VERBOSE
-    Serial.println("Error starting SendHeartbeat timer");
+    else
+    {
+        Serial.println("Heartbeat timer started");
+    }
     #endif
     sprintf(outStr, "Heartbeat timer started");
      tftMenu.textPosition[1] += tftMenu.fontHeight;
