@@ -56,7 +56,8 @@ TFT_eSPI tftDisplay = TFT_eSPI();
 // menu instance
 TFTMenu tftMenu;
 
-FlexCAN_T4FD<CAN3, RX_SIZE_256, TX_SIZE_16> canFD;  // can3 port
+// 1024-frame receive queue: the interrupt keeps filling it while the logging loop waits on the card
+FlexCAN_T4FD<CAN3, RX_SIZE_1024, TX_SIZE_16> canFD;  // can3 port
 // using 11 bit Identifiers
 //          1
 // 01234567890
