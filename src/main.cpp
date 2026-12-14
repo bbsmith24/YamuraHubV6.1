@@ -700,6 +700,8 @@ void StartLogging()
         tftDisplay.drawString(outStr, textPosition[0], textPosition[1], GFXFF);
         textPosition[1] += fontHeight;
         logData = false;
+        digitalWrite(RECORDING_LED, LOW);           // not recording after all
+        timer.begin(SendHeartbeat, TIMER_1HZ);      // stopped above - restart it, as the normal exit does
         return;
     }
     // channel names and scaling from config.ini, ahead of any data
