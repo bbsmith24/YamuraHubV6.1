@@ -120,7 +120,7 @@ PARTS = [
     dict(ref="D4", value="1.5KE20A (TVS)", fp="Diode_THT:D_DO-201AE_P5.08mm_Vertical_CathodeUp",
          pos=(73.66, 35.56), rot=-90, side="B", sym="Device:D_TVS",
          pins={"1": "+12V", "2": "GND"}),         # load-dump clamp, pad1 = cathode
-    dict(ref="F1", value="MF-RG110 (1.1A PTC)", fp="Fuse:Fuse_Bourns_MF-RG1100",
+    dict(ref="F1", value="MF-R110 (1.1A PTC)", fp="Fuse:Fuse_Bourns_MF-RG1100",
          pos=(24.13, 50.8), rot=0, side="B", sym="Device:Polyfuse",
          pins={"1": "+12V", "2": "+12V_BUS"}),
     dict(ref="U1", value="R-78E5.0-1.0", fp="Converter_DCDC:Converter_DCDC_RECOM_R-78E-0.5_THT",

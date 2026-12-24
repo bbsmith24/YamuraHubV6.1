@@ -45,7 +45,7 @@ A 2-layer, all through-hole board, 122 × 68 mm, built in KiCad 10. It carries t
   - pin 2 = CAN_L
   - pin 7 = CAN_H
   - pins 3 and 6 = GND
-  - pin 9 = +12 V to the nodes, through F1 (1.1 A resettable fuse, shared by both connectors)
+  - pin 9 = +12 V to the nodes, through F1 (Bourns MF-R110, 1.1 A resettable fuse, shared by both connectors; its footprint is KiCad's MF-RG1100, which has the same lead spacing)
   - shell = GND
 - **Termination:** the Waveshare SN65HVD230 board has a fixed 120 Ω terminator.
   - **One DB9 used:** the hub is one end of the bus, so leave the terminator in place.
