@@ -52,6 +52,10 @@ public:
     // (FileZilla/GoFTP) never stall, so they stay at the base 10 ms.
     static constexpr unsigned long FTP_PACING_STEP = 5;
     static constexpr unsigned long FTP_PACING_MAX  = 40;
+    // Resuming: the server can hold less than we sent, because bytes in transit
+    // are lost when the link drops. A larger gap than this means its file isn't
+    // the one we were sending (e.g. an old file of the same name): start over.
+    static constexpr size_t RESUME_MAX_GAP = 65536;
 
     /*
      * @brief Connect to FTP server with given credentials
@@ -65,8 +69,16 @@ public:
 
     /**
      * @brief Disconnect from FTP server
+     * @param sendQuit false after a dropped link, to skip waiting for a reply
+     *        to QUIT that won't come
      */
-    void FTPDisconnect();
+    void FTPDisconnect(bool sendQuit = true);
+
+    /**
+     * @brief Reset the AirLift, clearing a stale association and any sockets it
+     * still holds from dropped connections. The next connect joins WiFi afresh.
+     */
+    void RestartWiFi();
 
     /**
      * @brief Check if currently connected to FTP server
@@ -114,9 +126,12 @@ public:
      * @brief Upload file to FTP server from SD card
      * @param remoteFile Remote filename to create
      * @param localFilePath Local SD card file path
-     * @return true if successful, false otherwise
+     * @param retry true when repeating a failed upload of the same file: carries
+     *        on from what the server already has, if it supports that
+     * @return true if the server confirmed the transfer and, where it can report
+     *         it, the file size matches
      */
-    bool UploadFileFromSDtoFTPServer(const char* remoteFile, const char* localFilePath, char* returnMessage);
+    bool UploadFileFromSDtoFTPServer(const char* remoteFile, const char* localFilePath, char* returnMessage, bool retry = false);
 
     /**
      * @brief Connect, fetch the server's file list (NLST) for a path, disconnect.
@@ -148,6 +163,17 @@ private:
     WiFiClient ftpClient;
     WiFiClient dataClient;
     const char* ftpServer;
+
+    // Progress of the current upload, kept between retries of the same file.
+    size_t uploadedSoFar = 0;     // bytes handed to the AirLift
+    bool canResume = false;       // the server's file is one this upload started
+    bool resumeBroken = false;    // the server mishandled a resume; don't try again
+
+    /**
+     * @brief Ask the server for a file's size
+     * @return size in bytes, or -1 if there is no such file or no SIZE support
+     */
+    long GetFTPServerFileSize(const char* remoteFile);
 
     /**
      * @brief Associate with the WiFi network, polling status with retries.

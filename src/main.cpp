@@ -852,7 +852,7 @@ void SendFile(char* fileNameToSend)
       textPosition[1] += tftMenu.fontHeight;
       // send the file to the FTP server
       char statusStr[256];
-      sendResult = ftpClient.UploadFileFromSDtoFTPServer(fileNameToSend, fileNameToSend, statusStr);
+      sendResult = ftpClient.UploadFileFromSDtoFTPServer(fileNameToSend, fileNameToSend, statusStr, attemptCount > 0);
       // display result on TFT
       sprintf(outStr, "Sent %s", fileNameToSend);
       tftDisplay.drawString(outStr, textPosition[0], textPosition[1], GFXFF);
@@ -895,6 +895,14 @@ void SendFile(char* fileNameToSend)
         Serial.println(statusStr);
         #endif
         delay(1000);
+        // Two failures in a row: the WiFi link itself may be stale, so restart
+        // the module rather than keep reusing it.
+        if (attemptCount % 2 == 1)
+        {
+          textPosition[1] += tftMenu.fontHeight;
+          tftDisplay.drawString("Restarting WiFi...", textPosition[0], textPosition[1], GFXFF);
+          ftpClient.RestartWiFi();
+        }
       }
       attemptCount++;
     }

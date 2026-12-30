@@ -302,16 +302,13 @@ bool FTPClient::FTPConnect(const char* host, uint16_t port, const char* user, co
     return true;
 }
 
-void FTPClient::FTPDisconnect() {
-    if (ftpClient.connected()) 
+void FTPClient::FTPDisconnect(bool sendQuit) {
+    if (sendQuit && ftpClient.connected())
     {
         SendFTPCommand("QUIT");
-        ftpClient.stop();
     }
-    if (dataClient.connected()) 
-    {
-        dataClient.stop();
-    }
+    ftpClient.stop();   // no-op if already closed
+    dataClient.stop();
     Serial.println("FTP connection closed");
     if (keepWiFiAlive)
     {
@@ -319,6 +316,27 @@ void FTPClient::FTPDisconnect() {
     }
     WiFi.disconnect();
     Serial.println("WiFi connection closed");
+}
+
+void FTPClient::RestartWiFi() {
+    Serial.println("Restarting the WiFi module");
+    digitalWrite(SPIWIFI_RESET, LOW);
+    delay(100);
+    digitalWrite(SPIWIFI_RESET, HIGH);
+    delay(1000);
+    // The module has forgotten its sockets; make the clients forget them too.
+    ftpClient.stop();
+    dataClient.stop();
+}
+
+long FTPClient::GetFTPServerFileSize(const char* remoteFile) {
+    String cmd = String("SIZE ") + remoteFile;
+    String resp = SendFTPCommand(cmd.c_str());
+    if (!IsFTPResponseCode(resp, "213"))
+    {
+        return -1;
+    }
+    return resp.substring(4).toInt();
 }
 
 bool FTPClient::IsFTPConnected() {
@@ -579,8 +597,14 @@ bool FTPClient::UploadFileToFTPServer(const char* remoteFile, const uint8_t* dat
     return true;
 }
 
-bool FTPClient::UploadFileFromSDtoFTPServer(const char* remoteFile, const char* localFilePath, char* returnMessage) 
+bool FTPClient::UploadFileFromSDtoFTPServer(const char* remoteFile, const char* localFilePath, char* returnMessage, bool retry)
 {
+    if (!retry)
+    {
+        uploadedSoFar = 0;
+        canResume = false;
+        resumeBroken = false;
+    }
     Serial.print("DEBUG: uploadFileFromStorage() local ");
     Serial.print(localFilePath);
     Serial.print(" remote ");    
@@ -646,6 +670,29 @@ bool FTPClient::UploadFileFromSDtoFTPServer(const char* remoteFile, const char* 
         return false;
     }
 
+    // On a retry, carry on from what the server already has. Its size is only
+    // trusted if it is close to what we had sent - see RESUME_MAX_GAP.
+    size_t resumeAt = 0;
+    if (canResume && !resumeBroken)
+    {
+        long onServer = GetFTPServerFileSize(remoteFile);
+        if (onServer > 0 && (size_t)onServer <= fileSize &&
+            (size_t)onServer <= uploadedSoFar + FTP_CHUNK_SIZE &&
+            (size_t)onServer + RESUME_MAX_GAP >= uploadedSoFar)
+        {
+            if ((size_t)onServer == fileSize)
+            {
+                // it all arrived last time; only the confirmation was lost
+                Serial.println("Server already has the whole file");
+                sprintf(returnMessage, "Upload successful");
+                localFile.close();
+                FTPDisconnect();
+                return true;
+            }
+            resumeAt = (size_t)onServer;
+        }
+    }
+
     uint16_t dataPort = 0;
     if (!EnterFTPPassiveMode(dataPort))
     {
@@ -665,6 +712,25 @@ bool FTPClient::UploadFileFromSDtoFTPServer(const char* remoteFile, const char* 
     }
     Serial.println("OK: Data connection established, begin upload");
 
+    if (resumeAt > 0)
+    {
+        // REST applies to the command right after it, so it goes just before STOR
+        String restCmd = String("REST ") + String((unsigned long)resumeAt);
+        if (!IsFTPResponseCode(SendFTPCommand(restCmd.c_str()), "350") ||
+            !localFile.seek(resumeAt))
+        {
+            Serial.println("Cannot resume - try again from the start");
+            sprintf(returnMessage, "ERROR: resume refused, starting over");
+            resumeBroken = true;
+            dataClient.stop();
+            localFile.close();
+            FTPDisconnect();
+            return false;
+        }
+        Serial.print("Resuming at ");
+        Serial.println((unsigned long)resumeAt);
+    }
+
     String storCmd = String("STOR ") + remoteFile;
     ftpClient.println(storCmd);
     ftpClient.flush();
@@ -673,6 +739,8 @@ bool FTPClient::UploadFileFromSDtoFTPServer(const char* remoteFile, const char* 
     {
         Serial.println("ERROR: STOR command failed");
         sprintf(returnMessage, "ERROR: STOR command failed");
+        // no answer is a dropped link; a refusal means it can't resume
+        if (resumeAt > 0 && status.length() > 0) resumeBroken = true;
         dataClient.stop();
         localFile.close();
         FTPDisconnect();
@@ -680,7 +748,10 @@ bool FTPClient::UploadFileFromSDtoFTPServer(const char* remoteFile, const char* 
     }
 
     uint8_t buffer[FTP_CHUNK_SIZE];
-    size_t sent = 0;
+    size_t sent = resumeAt;
+    uploadedSoFar = resumeAt;
+    canResume = true;
+    if (resumeAt > 0 && progressCallback) progressCallback(sent, fileSize);
     size_t bytesRead;
     unsigned long lastProgress = millis();
     unsigned long uploadStart = millis();
@@ -703,11 +774,11 @@ bool FTPClient::UploadFileFromSDtoFTPServer(const char* remoteFile, const char* 
             sprintf(returnMessage, "ERROR: write failed at %u/%u bytes",
                     (unsigned)sent, (unsigned)fileSize);
             localFile.close();
-            dataClient.stop();
-            FTPDisconnect();
+            FTPDisconnect(false);
             return false;
         }
         sent += bytesRead;
+        uploadedSoFar = sent;
 
         // Adaptive pacing: back off when the send buffer stalled (peer not
         // draining), recover toward the base rate on clean chunks. Keeps healthy
@@ -767,11 +838,11 @@ bool FTPClient::UploadFileFromSDtoFTPServer(const char* remoteFile, const char* 
     // Throughput of the data phase (excludes the drain/close below) for tuning.
     unsigned long uploadMs = millis() - uploadStart;
     Serial.print("Transfer: ");
-    Serial.print(sent);
+    Serial.print(sent - resumeAt);
     Serial.print(" bytes in ");
     Serial.print(uploadMs);
     Serial.print(" ms (");
-    Serial.print(uploadMs > 0 ? (sent * 1000UL) / uploadMs : 0);
+    Serial.print(uploadMs > 0 ? ((sent - resumeAt) * 1000UL) / uploadMs : 0);
     Serial.println(" bytes/sec)");
 
     // flush() is a no-op in this fork, so give the last in-flight bytes time to
@@ -787,15 +858,33 @@ bool FTPClient::UploadFileFromSDtoFTPServer(const char* remoteFile, const char* 
     Serial.println("Upload complete, waiting for server confirmation...");
 
     String finish = ReadFTPResponse();
-    FTPDisconnect();
     if (!IsFTPResponseCode(finish, "226"))
     {
+        FTPDisconnect(finish.length() > 0);
         // Server did not confirm the transfer completed - report failure so the
         // caller retries instead of treating a partial upload as success.
         Serial.print("ERROR: ");
         Serial.print(finish);
         Serial.println(" - upload did not complete successfully");
         sprintf(returnMessage, "ERROR: upload did not complete successfully");
+        return false;
+    }
+
+    // A server can reply 226 to a file that was cut short, so compare sizes.
+    // No size (-1), or 0 from a server that hasn't caught up, leaves only the 226
+    // to go on.
+    long onServer = GetFTPServerFileSize(remoteFile);
+    FTPDisconnect();
+    if (onServer > 0 && (size_t)onServer != fileSize)
+    {
+        Serial.print("ERROR: server has ");
+        Serial.print(onServer);
+        Serial.print(" of ");
+        Serial.print((unsigned long)fileSize);
+        Serial.println(" bytes");
+        sprintf(returnMessage, "ERROR: server has %ld of %u bytes",
+                onServer, (unsigned)fileSize);
+        if (resumeAt > 0) resumeBroken = true;  // e.g. REST accepted but ignored
         return false;
     }
     Serial.println("Upload successful!");
